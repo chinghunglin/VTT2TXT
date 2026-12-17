@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Text.RegularExpressions;
 
 namespace VTT2TXT
@@ -16,10 +18,193 @@ namespace VTT2TXT
 
         private void InitializeUI()
         {
+            Text = $"VTT2TXT v{GetApplicationVersion()} by CHL";
             Lbl_Path.Text = AppContext.BaseDirectory;
+            ConfigurePathLabel();
+            ConfigureDragDrop();
         }
 
-        // §ï¬°¶Ç¤J¶Ç¤J¡A¸òGUI¸Ñ½¢¦X
+        private static string GetApplicationVersion()
+        {
+            Assembly assembly = Assembly.GetExecutingAssembly();
+            string infoVersion = assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
+                .InformationalVersion;
+
+            if (!string.IsNullOrWhiteSpace(infoVersion))
+            {
+                return StripBuildMetadata(infoVersion);
+            }
+
+            Version assemblyVersion = assembly.GetName().Version;
+            return assemblyVersion != null ? assemblyVersion.ToString(3) : "0.0.0";
+        }
+
+        private static string StripBuildMetadata(string version)
+        {
+            int metadataIndex = version.IndexOf('+');
+            return metadataIndex >= 0 ? version.Substring(0, metadataIndex) : version;
+        }
+
+        private void ConfigurePathLabel()
+        {
+            Lbl_Path.Cursor = Cursors.Hand;
+            Lbl_Path.DoubleClick += Lbl_Path_DoubleClick;
+        }
+
+        private void ConfigureDragDrop()
+        {
+            Lbl_Path.AllowDrop = true;
+            Lbl_Path.DragEnter += HandleFileDragEnter;
+            Lbl_Path.DragDrop += Lbl_Path_DragDrop;
+
+            Lbx_Files.AllowDrop = true;
+            Lbx_Files.DragEnter += HandleFileDragEnter;
+            Lbx_Files.DragDrop += Lbx_Files_DragDrop;
+        }
+
+        private void Lbl_Path_DoubleClick(object sender, EventArgs e)
+        {
+            string directoryPath = Lbl_Path.Text.Trim();
+            if (!IsValidDirectory(directoryPath))
+            {
+                MessageBox.Show("ç›®éŒ„è·¯å¾‘ç„¡æ•ˆæˆ–ä¸å­˜åœ¨ï¼", "éŒ¯èª¤", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = directoryPath,
+                    UseShellExecute = true
+                });
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"ç„¡æ³•é–‹å•Ÿç›®éŒ„ï¼š{ex.Message}", "éŒ¯èª¤", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void HandleFileDragEnter(object sender, DragEventArgs e)
+        {
+            // Always use Copy so holding Shift never asks Explorer to move or delete source files.
+            e.Effect = HasFileDropData(e) ? DragDropEffects.Copy : DragDropEffects.None;
+        }
+
+        private void Lbl_Path_DragDrop(object sender, DragEventArgs e)
+        {
+            ApplyDroppedPaths(e, autoSelectFiles: false);
+        }
+
+        private void Lbx_Files_DragDrop(object sender, DragEventArgs e)
+        {
+            ApplyDroppedPaths(e, autoSelectFiles: true);
+        }
+
+        private void ApplyDroppedPaths(DragEventArgs e, bool autoSelectFiles)
+        {
+            if (!HasFileDropData(e))
+            {
+                return;
+            }
+
+            string[] droppedPaths = e.Data.GetData(DataFormats.FileDrop) as string[];
+            FileDropResult dropResult = FileDropResolver.Resolve(droppedPaths);
+            if (!dropResult.HasDirectory)
+            {
+                return;
+            }
+
+            SwitchWorkingDirectory(dropResult.DirectoryPath);
+
+            if (!autoSelectFiles || !dropResult.HasFiles)
+            {
+                return;
+            }
+
+            SelectFilesInListBox(dropResult.FileNames);
+
+            if (ShouldAutoConvertOnDrop(e) && HasSelectedFiles())
+            {
+                ConvertSelectedFiles();
+            }
+        }
+
+        private void SwitchWorkingDirectory(string directoryPath)
+        {
+            UpdateExtensions();
+            Lbl_Path.Text = directoryPath;
+            FillListboxWithFiles(directoryPath);
+        }
+
+        private void SelectFilesInListBox(IReadOnlySet<string> targetFileNames)
+        {
+            Lbx_Files.BeginUpdate();
+            try
+            {
+                Lbx_Files.ClearSelected();
+                int firstSelectedIndex = -1;
+
+                for (int i = 0; i < Lbx_Files.Items.Count; i++)
+                {
+                    if (!IsTargetFileItem(Lbx_Files.Items[i], targetFileNames))
+                    {
+                        continue;
+                    }
+
+                    Lbx_Files.SetSelected(i, true);
+                    if (firstSelectedIndex == -1)
+                    {
+                        firstSelectedIndex = i;
+                    }
+                }
+
+                if (firstSelectedIndex >= 0)
+                {
+                    Lbx_Files.TopIndex = firstSelectedIndex;
+                    Lbx_Files.Focus();
+                }
+            }
+            finally
+            {
+                Lbx_Files.EndUpdate();
+            }
+        }
+
+        private bool ShouldAutoConvertOnDrop(DragEventArgs e)
+        {
+            return Chk_AutoConvertOnDrop.Checked || IsShiftKeyHeld(e);
+        }
+
+        private bool HasSelectedFiles()
+        {
+            return Lbx_Files.SelectedItems.Count > 0;
+        }
+
+        private static bool IsShiftKeyHeld(DragEventArgs e)
+        {
+            const int ShiftKeyMask = 4;
+            return (e.KeyState & ShiftKeyMask) == ShiftKeyMask;
+        }
+
+        private static bool IsValidDirectory(string directoryPath)
+        {
+            return !string.IsNullOrWhiteSpace(directoryPath) && Directory.Exists(directoryPath);
+        }
+
+        private static bool HasFileDropData(DragEventArgs e)
+        {
+            return e.Data != null && e.Data.GetDataPresent(DataFormats.FileDrop);
+        }
+
+        private static bool IsTargetFileItem(object item, IReadOnlySet<string> targetFileNames)
+        {
+            string fileName = item?.ToString();
+            return !string.IsNullOrEmpty(fileName) && targetFileNames.Contains(fileName);
+        }
+
+        // æ”¹ç‚ºå‚³å…¥å‚³å…¥ï¼Œè·ŸGUIè§£è€¦åˆ
         private void UpdateExtensions()
         {
             string filterText = Tbx_Filter.Text;
@@ -48,7 +233,7 @@ namespace VTT2TXT
         {
             using (FolderBrowserDialog folderBrowserDialog = new FolderBrowserDialog
             {
-                Description = "¿ï¾Ü¤@­Ó¥Ø¿ı"
+                Description = "é¸æ“‡ä¸€å€‹ç›®éŒ„"
             })
             {
                 if (folderBrowserDialog.ShowDialog() == DialogResult.OK)
@@ -87,26 +272,31 @@ namespace VTT2TXT
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Åª¨úÀÉ®×¥¢±Ñ¡G{ex.Message}", "¿ù»~", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show($"è®€å–æª”æ¡ˆå¤±æ•—ï¼š{ex.Message}", "éŒ¯èª¤", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
         private void Btn_ConvSelected_Click(object sender, EventArgs e)
         {
-            if (Lbx_Files.SelectedItems.Count == 0)
+            if (!HasSelectedFiles())
             {
-                MessageBox.Show("½Ğ¥ı¿ï¾Ü¦Ü¤Ö¤@­ÓÀÉ®×¡I", "´£¥Ü", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("è«‹å…ˆé¸æ“‡è‡³å°‘ä¸€å€‹æª”æ¡ˆï¼", "æç¤º", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
+            ConvertSelectedFiles();
+        }
+
+        private void ConvertSelectedFiles()
+        {
             string directoryPath = Lbl_Path.Text.Trim();
-
-            if (string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath))
+            if (!IsValidDirectory(directoryPath))
             {
-                MessageBox.Show("¥Ø¿ı¸ô®|µL®Ä©Î¤£¦s¦b¡I", "¿ù»~", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("ç›®éŒ„è·¯å¾‘ç„¡æ•ˆæˆ–ä¸å­˜åœ¨ï¼", "éŒ¯èª¤", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
+            int convertedCount = 0;
             foreach (var item in Lbx_Files.SelectedItems)
             {
                 string fileName = item.ToString();
@@ -115,21 +305,22 @@ namespace VTT2TXT
                 if (File.Exists(fullFilePath))
                 {
                     Vtt2TxtConverter.ProcessSubtitleFile(fullFilePath);
+                    convertedCount++;
                 }
                 else
                 {
-                    MessageBox.Show($"ÀÉ®×¤£¦s¦b¡G{fullFilePath}", "¿ù»~", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show($"æª”æ¡ˆä¸å­˜åœ¨ï¼š{fullFilePath}", "éŒ¯èª¤", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
 
-            MessageBox.Show("ÀÉ®×Âà´«§¹¦¨");
+            MessageBox.Show($"æª”æ¡ˆè½‰æ›å®Œæˆï¼ˆå…± {convertedCount} å€‹æª”æ¡ˆï¼‰");
         }
 
         private void Btn_ConvAll_Click(object sender, EventArgs e)
         {
             if (Lbx_Files.Items.Count == 0)
             {
-                MessageBox.Show("¸Ó¥Ø¿ıµL²Å¦X¹LÂo³W«hªºÀÉ®×¡I", "´£¥Ü", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("è©²ç›®éŒ„ç„¡ç¬¦åˆéæ¿¾è¦å‰‡çš„æª”æ¡ˆï¼", "æç¤º", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -137,7 +328,7 @@ namespace VTT2TXT
 
             if (string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath))
             {
-                MessageBox.Show("¥Ø¿ı¸ô®|µL®Ä©Î¤£¦s¦b¡I", "¿ù»~", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("ç›®éŒ„è·¯å¾‘ç„¡æ•ˆæˆ–ä¸å­˜åœ¨ï¼", "éŒ¯èª¤", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
@@ -152,11 +343,11 @@ namespace VTT2TXT
                 }
                 else
                 {
-                    MessageBox.Show($"ÀÉ®×¤£¦s¦b¡G{fullFilePath}", "¿ù»~", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show($"æª”æ¡ˆä¸å­˜åœ¨ï¼š{fullFilePath}", "éŒ¯èª¤", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
 
-            MessageBox.Show("ÀÉ®×Âà´«§¹¦¨");
+            MessageBox.Show("æª”æ¡ˆè½‰æ›å®Œæˆ");
         }
     }
 }

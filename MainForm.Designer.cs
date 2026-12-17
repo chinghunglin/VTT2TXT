@@ -39,6 +39,7 @@
             orderByName = new RadioButton();
             orderByCreateTm = new RadioButton();
             label1 = new Label();
+            Chk_AutoConvertOnDrop = new CheckBox();
             SuspendLayout();
             // 
             // Btn_SetPath
@@ -150,12 +151,23 @@
             label1.Text = "Orderby";
             label1.TextAlign = ContentAlignment.MiddleLeft;
             // 
+            // Chk_AutoConvertOnDrop
+            // 
+            Chk_AutoConvertOnDrop.AutoSize = true;
+            Chk_AutoConvertOnDrop.Location = new Point(400, 86);
+            Chk_AutoConvertOnDrop.Name = "Chk_AutoConvertOnDrop";
+            Chk_AutoConvertOnDrop.Size = new Size(192, 19);
+            Chk_AutoConvertOnDrop.TabIndex = 13;
+            Chk_AutoConvertOnDrop.Text = "拖曳自動轉檔 (或按住Shift)";
+            Chk_AutoConvertOnDrop.UseVisualStyleBackColor = true;
+            // 
             // Form1
             // 
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
             BackColor = Color.PaleGreen;
             ClientSize = new Size(1357, 257);
+            Controls.Add(Chk_AutoConvertOnDrop);
             Controls.Add(orderByCreateTm);
             Controls.Add(orderByName);
             Controls.Add(Tbx_Filter);
@@ -185,5 +197,6 @@
         private RadioButton orderByName;
         private RadioButton orderByCreateTm;
         private Label label1;
+        private CheckBox Chk_AutoConvertOnDrop;
     }
 }

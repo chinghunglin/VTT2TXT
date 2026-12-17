@@ -8,6 +8,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>VTT2TXT2.ico</ApplicationIcon>
     <Version>1.2.0</Version>
+    <AssemblyVersion>1.3</AssemblyVersion>
+    <FileVersion>1.3</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
