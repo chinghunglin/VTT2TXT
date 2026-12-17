@@ -27,23 +27,17 @@ namespace VTT2TXT
         private static string GetApplicationVersion()
         {
             Assembly assembly = Assembly.GetExecutingAssembly();
-            string infoVersion = assembly
-                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-                .InformationalVersion;
+            string fileVersion = assembly
+                .GetCustomAttribute<AssemblyFileVersionAttribute>()?
+                .Version;
 
-            if (!string.IsNullOrWhiteSpace(infoVersion))
+            if (!string.IsNullOrWhiteSpace(fileVersion))
             {
-                return StripBuildMetadata(infoVersion);
+                return fileVersion;
             }
 
             Version assemblyVersion = assembly.GetName().Version;
-            return assemblyVersion != null ? assemblyVersion.ToString(3) : "0.0.0";
-        }
-
-        private static string StripBuildMetadata(string version)
-        {
-            int metadataIndex = version.IndexOf('+');
-            return metadataIndex >= 0 ? version.Substring(0, metadataIndex) : version;
+            return assemblyVersion != null ? assemblyVersion.ToString() : "0.0.0.0";
         }
 
         private void ConfigurePathLabel()
